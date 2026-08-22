@@ -1,69 +1,465 @@
-import Image from "next/image";
-import styles from "./page.module.css";
+'use client';
+
+import { useState, useRef, useCallback } from 'react';
+import {
+  Mic,
+  Square,
+  Search,
+  Loader2,
+  Music,
+  Disc3,
+  X,
+  ShieldCheck,
+  CheckCircle2,
+  Copy,
+  Check,
+} from 'lucide-react';
+import styles from './page.module.css';
+
+interface SearchResult {
+  songId: string;
+  title: string;
+  artist: string;
+  genre: string;
+  year: string;
+  lyrics: string;
+  lyricsSnippet: string;
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition: new () => ISpeechRecognition;
+    webkitSpeechRecognition: new () => ISpeechRecognition;
+  }
+}
+interface SpeechRecognitionEvent extends Event {
+  readonly results: SpeechRecognitionResultList;
+}
+interface SpeechRecognitionErrorEvent extends Event {
+  readonly error: string;
+}
+interface ISpeechRecognition extends EventTarget {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  start(): void;
+  stop(): void;
+  abort(): void;
+  onstart: ((this: ISpeechRecognition, ev: Event) => void) | null;
+  onend: ((this: ISpeechRecognition, ev: Event) => void) | null;
+  onresult: ((this: ISpeechRecognition, ev: SpeechRecognitionEvent) => void) | null;
+  onerror: ((this: ISpeechRecognition, ev: SpeechRecognitionErrorEvent) => void) | null;
+}
+
+const ICON_COLORS = [
+  { bg: styles.iconBlue, text: '#4361ee' },
+  { bg: styles.iconPink, text: '#e63946' },
+  { bg: styles.iconGreen, text: '#2a9d8f' },
+  { bg: styles.iconYellow, text: '#e76f51' },
+  { bg: styles.iconPurple, text: '#7209b7' },
+];
 
 export default function Home() {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<{ msg: string; type: 'info' | 'error' } | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [showPoster, setShowPoster] = useState(true);
+  const [selectedSong, setSelectedSong] = useState<SearchResult | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const recognitionRef = useRef<ISpeechRecognition | null>(null);
+
+  // ── Copy Lyrics Helper ──
+  const handleCopyLyrics = (text: string) => {
+    if (!navigator.clipboard) return;
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  // ── Search ─────────────────────────────────────────────
+  const doSearch = useCallback(async (q: string) => {
+    if (!q.trim()) return;
+    setLoading(true);
+    setStatus(null);
+    setResults([]);
+    setHasSearched(true);
+
+    try {
+      const res = await fetch('/api/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Search failed');
+      const list: SearchResult[] = data.results ?? [];
+      setResults(list);
+      if (list.length === 0) {
+        setStatus({ msg: `ไม่พบเพลงที่ตรงกับ "${q}" ลองค้นหาด้วยคำอื่นดูนะครับ`, type: 'info' });
+      }
+    } catch (err: unknown) {
+      setStatus({
+        msg: err instanceof Error ? err.message : 'เกิดข้อผิดพลาด กรุณาลองใหม่',
+        type: 'error',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    doSearch(query);
+  };
+
+  // ── 🎤 Voice Search ────────────────────────────────────
+  const toggleVoice = async () => {
+    if (isRecording) {
+      recognitionRef.current?.stop();
+      setIsRecording(false);
+      return;
+    }
+
+    const API = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!API) {
+      setStatus({
+        msg: 'เบราว์เซอร์นี้ยังไม่รองรับระบบสั่งการด้วยเสียง กรุณาใช้ Safari บน iOS หรือ Chrome บน Android ครับ',
+        type: 'error',
+      });
+      return;
+    }
+
+    // 1. ขอสิทธิ์ไมโครโฟน
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+      }
+    } catch (err: unknown) {
+      console.warn('Microphone permission request failed:', err);
+      setStatus({
+        msg: 'กรุณากด "อนุญาต" (Allow) ให้เข้าถึงไมโครโฟน เพื่อค้นหาด้วยเสียงพูดครับ',
+        type: 'error',
+      });
+      return;
+    }
+
+    // 2. เริ่มต้น Speech Recognition
+    try {
+      const rec = new API();
+      rec.lang = 'th-TH';
+      rec.continuous = false;
+      rec.interimResults = true;
+      recognitionRef.current = rec;
+
+      rec.onstart = () => {
+        setIsRecording(true);
+        setStatus({ msg: 'กำลังฟังเสียงพูด… พูดชื่อเพลงหรือศิลปินได้เลยครับ', type: 'info' });
+      };
+
+      rec.onresult = (e) => {
+        let t = '';
+        for (let i = 0; i < e.results.length; i++) {
+          t += e.results[i][0].transcript;
+        }
+        setQuery(t);
+      };
+
+      rec.onend = () => {
+        setIsRecording(false);
+        setStatus(null);
+        setQuery((q) => {
+          if (q.trim()) setTimeout(() => doSearch(q), 0);
+          return q;
+        });
+      };
+
+      rec.onerror = (e) => {
+        setIsRecording(false);
+        const map: Record<string, string> = {
+          'no-speech': 'ไม่ได้ยินเสียงพูด ลองกดไมค์แล้วพูดใหม่อีกครั้งนะครับ',
+          'not-allowed': 'กรุณาอนุญาตให้ใช้งานไมโครโฟนในการตั้งค่าเบราว์เซอร์ครับ',
+          'service-not-allowed': 'ระบบเสียงของเครื่องไม่อนุญาต กรุณาตรวจสอบการตั้งค่าไมค์',
+          'audio-capture': 'ไม่พบไมโครโฟนที่พร้อมใช้งาน',
+          'network': 'กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตสำหรับระบบแปลงเสียง',
+        };
+        setStatus({ msg: map[e.error] ?? `ข้อผิดพลาด: ${e.error}`, type: 'error' });
+      };
+
+      rec.start();
+    } catch (err: unknown) {
+      console.error('Speech recognition error:', err);
+      setIsRecording(false);
+      setStatus({
+        msg: 'ไม่สามารถเริ่มระบบฟังเสียงได้ กรุณาลองใหม่อีกครั้ง',
+        type: 'error',
+      });
+    }
+  };
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <Image
-          className={styles.logo}
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className={styles.intro}>
-          <h1>
-            To get started, edit the{" "}
-            <code className={styles.code}>page.tsx</code> file.
-          </h1>
-          <p>
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
+    <div className={styles.app}>
+
+      {/* ── WELCOME POSTER / NOTICE MODAL ── */}
+      {showPoster && (
+        <div className={styles.modalOverlay} onClick={() => setShowPoster(false)}>
+          <div className={styles.posterCard} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={styles.closePosterBtn}
+              onClick={() => setShowPoster(false)}
+              aria-label="ปิดหน้าต่าง"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              target="_blank"
-              rel="noopener noreferrer"
+              <X size={18} />
+            </button>
+
+            {/* Poster Header Icon */}
+            <div className={styles.posterIconWrap}>
+              <ShieldCheck size={36} className={styles.shieldIcon} />
+            </div>
+
+            <h2 className={styles.posterTitle}>คำแนะนำและข้อตกลงการใช้งาน</h2>
+            <p className={styles.posterSubtitle}>
+              สร้างโดย <strong>ทีมงาน GreenPoint</strong>
+            </p>
+
+            {/* Rules / Permissions Notice */}
+            <div className={styles.rulesList}>
+              <div className={styles.ruleItem}>
+                <CheckCircle2 size={18} className={styles.ruleCheckIcon} />
+                <div>
+                  <strong>การขออนุญาตใช้ไมโครโฟน:</strong>
+                  <p>เมื่อกดปุ่มไมค์ กรุณากด <u>&ldquo;อนุญาต&rdquo; (Allow)</u> เพื่อเปิดใช้งานระบบค้นหาด้วยเสียงพูด</p>
+                </div>
+              </div>
+
+              <div className={styles.ruleItem}>
+                <CheckCircle2 size={18} className={styles.ruleCheckIcon} />
+                <div>
+                  <strong>การรองรับอุปกรณ์:</strong>
+                  <p>รองรับทั้ง iOS (Safari) และ Android (Chrome) ผ่านการเชื่อมต่อ HTTPS</p>
+                </div>
+              </div>
+
+              <div className={styles.ruleItem}>
+                <CheckCircle2 size={18} className={styles.ruleCheckIcon} />
+                <div>
+                  <strong>การค้นหาเพลง:</strong>
+                  <p>สามารถพูดหรือพิมพ์ชื่อเพลง ศิลปิน หรือท่อนเนื้อเพลงภาษาไทยได้ทันที</p>
+                </div>
+              </div>
+            </div>
+
+            {/* Dismiss Button */}
+            <button
+              type="button"
+              className={styles.startAppBtn}
+              onClick={() => setShowPoster(false)}
             >
-              Learning
-            </a>{" "}
-            center.
+              รับทราบและเริ่มใช้งาน
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── LYRICS MODAL / BOTTOM SHEET ── */}
+      {selectedSong && (
+        <div className={styles.modalOverlay} onClick={() => setSelectedSong(null)}>
+          <div className={styles.lyricsModalCard} onClick={(e) => e.stopPropagation()}>
+            <div className={styles.lyricsHeader}>
+              <div className={styles.lyricsHeaderInfo}>
+                <h3 className={styles.lyricsSongTitle}>{selectedSong.title}</h3>
+                <p className={styles.lyricsSongArtist}>
+                  🎤 {selectedSong.artist}
+                  {selectedSong.year ? ` • ปี ${selectedSong.year}` : ''}
+                </p>
+                {selectedSong.genre && (
+                  <span className={styles.lyricsGenreTag}>{selectedSong.genre}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className={styles.closeLyricsBtn}
+                onClick={() => setSelectedSong(null)}
+                aria-label="ปิดเนื้อเพลง"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Lyrics Content */}
+            <div className={styles.lyricsContent}>
+              {selectedSong.lyrics ? (
+                selectedSong.lyrics.split('\n\n').map((verse, vIdx) => (
+                  <p key={vIdx} className={styles.lyricsVerse}>
+                    {verse}
+                  </p>
+                ))
+              ) : (
+                <p className={styles.noLyrics}>ไม่มีข้อมูลเนื้อเพลงสำหรับเพลงนี้</p>
+              )}
+            </div>
+
+            {/* Modal Bottom Actions */}
+            <div className={styles.lyricsActions}>
+              <button
+                type="button"
+                className={styles.copyBtn}
+                onClick={() => handleCopyLyrics(`${selectedSong.title} - ${selectedSong.artist}\n\n${selectedSong.lyrics}`)}
+              >
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+                <span>{copied ? 'คัดลอกเรียบร้อย' : 'คัดลอกเนื้อเพลง'}</span>
+              </button>
+              <button
+                type="button"
+                className={styles.closeBtn}
+                onClick={() => setSelectedSong(null)}
+              >
+                ปิด
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Header ── */}
+      <div className={styles.header}>
+        <div className={styles.headerTitleRow}>
+          <Disc3 className={styles.headerIcon} size={26} strokeWidth={2.4} />
+          <h1 className={styles.appName}>Song Finder</h1>
+        </div>
+        <p className={styles.appSub}>ค้นหาเพลงลูกทุ่ง 1,500 เพลง • สร้างโดย ทีมงาน GreenPoint</p>
+      </div>
+
+      {/* ── Sticky search bar ── */}
+      <div className={styles.searchArea}>
+        <form className={styles.searchBar} onSubmit={handleSubmit}>
+          <input
+            className={styles.searchInput}
+            type="search"
+            inputMode="search"
+            enterKeyHint="search"
+            placeholder="ชื่อเพลง ศิลปิน หรือเนื้อเพลง…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+          <button
+            type="submit"
+            className={styles.searchSubmit}
+            disabled={loading || !query.trim()}
+            aria-label="ค้นหา"
+          >
+            {loading ? (
+              <Loader2 className={styles.spinner} size={18} />
+            ) : (
+              <Search size={18} strokeWidth={2.4} />
+            )}
+          </button>
+        </form>
+      </div>
+
+      {/* ── Status ── */}
+      {status && (
+        <div className={`${styles.statusMsg} ${styles[status.type]}`}>
+          {status.msg}
+        </div>
+      )}
+
+      {/* ── Recording indicator ── */}
+      {isRecording && (
+        <div className={styles.recordingHint}>
+          <span className={styles.dot} />
+          กำลังฟังเสียงพูด… แตะปุ่มไมค์ด้านล่างเพื่อหยุด
+        </div>
+      )}
+
+      {/* ── Results ── */}
+      <div className={styles.results}>
+        {/* Results count */}
+        {!loading && results.length > 0 && (
+          <p className={styles.resultsCount}>
+            พบ {results.length} เพลง (แตะที่เพลงเพื่อดูเนื้อเพลงฉบับเต็ม)
           </p>
-        </div>
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className={styles.secondary}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        )}
+
+        {/* Skeleton */}
+        {loading && [0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className={styles.skeleton}>
+            <div className={styles.skeletonIcon} />
+            <div className={styles.skeletonLines}>
+              <div className={styles.skeletonLine} />
+              <div className={styles.skeletonLine} />
+            </div>
+          </div>
+        ))}
+
+        {/* Song cards */}
+        {!loading && results.map((song, idx) => {
+          const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
+          return (
+            <div
+              key={song.songId || idx}
+              className={styles.card}
+              onClick={() => setSelectedSong(song)}
+              role="button"
+              tabIndex={0}
+            >
+              <div className={`${styles.cardIcon} ${colorTheme.bg}`}>
+                <Music size={22} color={colorTheme.text} strokeWidth={2.2} />
+              </div>
+              <div className={styles.cardBody}>
+                <p className={styles.cardTitle}>{song.title}</p>
+                <p className={styles.cardArtist}>
+                  {song.artist}{song.year ? ` · ${song.year}` : ''}
+                </p>
+                {song.lyricsSnippet && (
+                  <p className={styles.cardLyrics}>{song.lyricsSnippet}</p>
+                )}
+              </div>
+              {song.genre && <span className={styles.cardTag}>{song.genre}</span>}
+            </div>
+          );
+        })}
+
+        {/* Empty state */}
+        {!loading && !hasSearched && (
+          <div className={styles.empty}>
+            <div className={styles.emptyIconWrap}>
+              <Music size={44} strokeWidth={1.5} color="#b0b5c0" />
+            </div>
+            <p className={styles.emptyText}>
+              พิมพ์ค้นหา หรือแตะปุ่มไมค์ด้านล่าง<br />แล้วพูดชื่อเพลงได้เลยครับ
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* ── FAB Mic button (fixed bottom center) ── */}
+      <div className={styles.fabWrap}>
+        {isRecording && <span className={styles.ripple} />}
+        {isRecording && <span className={styles.ripple2} />}
+        <button
+          type="button"
+          className={`${styles.fab} ${isRecording ? styles.fabActive : ''}`}
+          onClick={toggleVoice}
+          aria-label={isRecording ? 'หยุดฟัง' : 'ค้นหาด้วยเสียง'}
+        >
+          {isRecording ? (
+            <Square size={24} fill="currentColor" strokeWidth={0} />
+          ) : (
+            <Mic size={30} strokeWidth={2.3} />
+          )}
+        </button>
+      </div>
+
     </div>
   );
 }
