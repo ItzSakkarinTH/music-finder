@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Song Finder — ค้นหาเพลงลูกทุ่งด้วย AI",
-  description: "ค้นหาเพลงลูกทุ่งด้วยการพิมพ์ พูด หรือฮัมเพลง ขับเคลื่อนด้วย Word2Vec และ Whisper",
+  title: "AI Song Finder — ค้นหาเพลงลูกทุ่งด้วยเสียง",
+  description: "ค้นหาเพลงลูกทุ่งด้วยการพิมพ์ พูด หรือฮัมเพลง ",
 };
 
 export const viewport: Viewport = {
