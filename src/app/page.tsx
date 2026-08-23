@@ -57,6 +57,9 @@ const ICON_COLORS = [
   { bg: styles.iconPurple, text: '#7209b7' },
 ];
 
+// Track whether user closed poster during SPA navigation session (resets on F5 refresh)
+let hasClosedPosterInSession = false;
+
 export default function Home() {
   const { isFavorite, toggleFavorite, favoritesCount } = useFavorites();
   const [query, setQuery] = useState('');
@@ -65,9 +68,14 @@ export default function Home() {
   const [status, setStatus] = useState<{ msg: string; type: 'info' | 'error' } | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const [showPoster, setShowPoster] = useState(true);
+  const [showPoster, setShowPoster] = useState(!hasClosedPosterInSession);
   const [selectedSong, setSelectedSong] = useState<SearchResult | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const handleClosePoster = () => {
+    hasClosedPosterInSession = true;
+    setShowPoster(false);
+  };
 
   // Recommended Songs State
   const [recommendedSongs, setRecommendedSongs] = useState<SearchResult[]>([]);
@@ -258,12 +266,12 @@ export default function Home() {
 
       {/* ── WELCOME POSTER / NOTICE MODAL ── */}
       {showPoster && (
-        <div className={styles.modalOverlay} onClick={() => setShowPoster(false)}>
+        <div className={styles.modalOverlay} onClick={handleClosePoster}>
           <div className={styles.posterCard} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               className={styles.closePosterBtn}
-              onClick={() => setShowPoster(false)}
+              onClick={handleClosePoster}
               aria-label="ปิดหน้าต่าง"
             >
               <X size={18} />
@@ -310,7 +318,7 @@ export default function Home() {
             <button
               type="button"
               className={styles.startAppBtn}
-              onClick={() => setShowPoster(false)}
+              onClick={handleClosePoster}
             >
               รับทราบและเริ่มใช้งาน
             </button>
