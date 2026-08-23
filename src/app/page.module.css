@@ -832,9 +832,57 @@
   animation: fabPulse 1.4s infinite;
 }
 
-@keyframes fabPulse {
-  0%, 100% { transform: scale(1); }
-  50%       { transform: scale(1.06); }
+/* ── Pagination ── */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+  margin-bottom: 24px;
+  padding: 8px 0;
+}
+
+.pageBtn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #5b6af5;
+  background: #ffffff;
+  color: #5b6af5;
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 6px rgba(91, 106, 245, 0.1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pageBtn:hover:not(:disabled) {
+  background: #eef0ff;
+}
+
+.pageBtn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.pageBtn:disabled {
+  border-color: #cbd5e1;
+  color: #94a3b8;
+  background: #f8fafc;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.pageInfo {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #64748b;
+  min-width: 80px;
+  text-align: center;
 }
 
 /* ── Responsive Tablet & Desktop ── */

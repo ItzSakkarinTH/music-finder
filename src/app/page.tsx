@@ -15,6 +15,8 @@ import {
   Check,
   Sparkles,
   Shuffle,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import styles from './page.module.css';
 
@@ -76,6 +78,12 @@ export default function Home() {
   const [recommendedSongs, setRecommendedSongs] = useState<SearchResult[]>([]);
   const [loadingRecommend, setLoadingRecommend] = useState(false);
 
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalResults, setTotalResults] = useState(0);
+
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<ISpeechRecognition | null>(null);
 
   // ── Fetch Recommended Songs ──
@@ -112,26 +120,33 @@ export default function Home() {
     setHasSearched(false);
     setResults([]);
     setStatus(null);
+    setCurrentPage(1);
+    setTotalPages(1);
+    setTotalResults(0);
   };
 
   // ── Search ─────────────────────────────────────────────
-  const doSearch = useCallback(async (q: string) => {
+  const doSearch = useCallback(async (q: string, targetPage = 1) => {
     if (!q.trim()) return;
     setLoading(true);
     setStatus(null);
     setResults([]);
     setHasSearched(true);
+    setCurrentPage(targetPage);
 
     try {
       const res = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q }),
+        body: JSON.stringify({ query: q, page: targetPage, limit: 10 }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Search failed');
       const list: SearchResult[] = data.results ?? [];
       setResults(list);
+      setTotalResults(data.totalResults ?? 0);
+      setTotalPages(data.totalPages ?? 1);
+
       if (list.length === 0) {
         setStatus({ msg: `ไม่พบเพลงที่ตรงกับ "${q}" ลองค้นหาด้วยคำอื่นดูนะครับ`, type: 'info' });
       }
@@ -147,7 +162,15 @@ export default function Home() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    doSearch(query);
+    doSearch(query, 1);
+  };
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages) return;
+    doSearch(query, newPage);
+    if (resultsRef.current) {
+      resultsRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   // ── 🎤 Voice Search ────────────────────────────────────
@@ -432,12 +455,12 @@ export default function Home() {
       )}
 
       {/* ── Results & Recommended Songs ── */}
-      <div className={styles.results}>
+      <div className={styles.results} ref={resultsRef}>
         {/* Results count when user searched */}
         {!loading && hasSearched && results.length > 0 && (
           <div className={styles.resultsHeaderRow}>
             <p className={styles.resultsCount}>
-              พบ {results.length} เพลง (แตะที่เพลงเพื่อดูเนื้อเพลงฉบับเต็ม)
+              พบ {totalResults} เพลง (แสดงหน้า {currentPage} / {totalPages})
             </p>
             <button
               type="button"
@@ -487,6 +510,35 @@ export default function Home() {
             </div>
           );
         })}
+
+        {/* Pagination Controls */}
+        {!loading && hasSearched && totalPages > 1 && (
+          <div className={styles.pagination}>
+            <button
+              type="button"
+              className={styles.pageBtn}
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage <= 1}
+              aria-label="หน้าก่อนหน้า"
+            >
+              <ChevronLeft size={16} />
+              <span>ก่อนหน้า</span>
+            </button>
+            <span className={styles.pageInfo}>
+              หน้า {currentPage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className={styles.pageBtn}
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={currentPage >= totalPages}
+              aria-label="หน้าถัดไป"
+            >
+              <span>ถัดไป</span>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
 
         {/* ── RECOMMENDED SONGS SECTION (Shown when not searching or empty search results) ── */}
         {!loading && (!hasSearched || results.length === 0) && (
