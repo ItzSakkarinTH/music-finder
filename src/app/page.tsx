@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import {
   Mic,
   Square,
@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   Copy,
   Check,
+  Sparkles,
+  Shuffle,
 } from 'lucide-react';
 import styles from './page.module.css';
 
@@ -70,7 +72,31 @@ export default function Home() {
   const [selectedSong, setSelectedSong] = useState<SearchResult | null>(null);
   const [copied, setCopied] = useState(false);
 
+  // Recommended Songs State
+  const [recommendedSongs, setRecommendedSongs] = useState<SearchResult[]>([]);
+  const [loadingRecommend, setLoadingRecommend] = useState(false);
+
   const recognitionRef = useRef<ISpeechRecognition | null>(null);
+
+  // ── Fetch Recommended Songs ──
+  const fetchRecommendations = useCallback(async () => {
+    setLoadingRecommend(true);
+    try {
+      const res = await fetch('/api/recommend');
+      const data = await res.json();
+      if (res.ok && data.results) {
+        setRecommendedSongs(data.results);
+      }
+    } catch (err: unknown) {
+      console.error('Failed to fetch recommendations:', err);
+    } finally {
+      setLoadingRecommend(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRecommendations();
+  }, [fetchRecommendations]);
 
   // ── Copy Lyrics Helper ──
   const handleCopyLyrics = (text: string) => {
@@ -78,6 +104,14 @@ export default function Home() {
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  // ── Clear Search ──
+  const handleClearSearch = () => {
+    setQuery('');
+    setHasSearched(false);
+    setResults([]);
+    setStatus(null);
   };
 
   // ── Search ─────────────────────────────────────────────
@@ -345,12 +379,28 @@ export default function Home() {
             enterKeyHint="search"
             placeholder="ชื่อเพลง ศิลปิน หรือเนื้อเพลง…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!e.target.value.trim()) {
+                setHasSearched(false);
+                setResults([]);
+              }
+            }}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
           />
+          {query && (
+            <button
+              type="button"
+              className={styles.clearSearchBtn}
+              onClick={handleClearSearch}
+              aria-label="ล้างข้อความค้นหา"
+            >
+              <X size={16} />
+            </button>
+          )}
           <button
             type="submit"
             className={styles.searchSubmit}
@@ -381,16 +431,25 @@ export default function Home() {
         </div>
       )}
 
-      {/* ── Results ── */}
+      {/* ── Results & Recommended Songs ── */}
       <div className={styles.results}>
-        {/* Results count */}
-        {!loading && results.length > 0 && (
-          <p className={styles.resultsCount}>
-            พบ {results.length} เพลง (แตะที่เพลงเพื่อดูเนื้อเพลงฉบับเต็ม)
-          </p>
+        {/* Results count when user searched */}
+        {!loading && hasSearched && results.length > 0 && (
+          <div className={styles.resultsHeaderRow}>
+            <p className={styles.resultsCount}>
+              พบ {results.length} เพลง (แตะที่เพลงเพื่อดูเนื้อเพลงฉบับเต็ม)
+            </p>
+            <button
+              type="button"
+              className={styles.resetSearchBtn}
+              onClick={handleClearSearch}
+            >
+              ดูเพลงแนะนำ
+            </button>
+          </div>
         )}
 
-        {/* Skeleton */}
+        {/* Search Skeleton */}
         {loading && [0, 1, 2, 3, 4].map((i) => (
           <div key={i} className={styles.skeleton}>
             <div className={styles.skeletonIcon} />
@@ -401,8 +460,8 @@ export default function Home() {
           </div>
         ))}
 
-        {/* Song cards */}
-        {!loading && results.map((song, idx) => {
+        {/* Search Results Song Cards */}
+        {!loading && hasSearched && results.map((song, idx) => {
           const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
           return (
             <div
@@ -429,15 +488,65 @@ export default function Home() {
           );
         })}
 
-        {/* Empty state */}
-        {!loading && !hasSearched && (
-          <div className={styles.empty}>
-            <div className={styles.emptyIconWrap}>
-              <Music size={44} strokeWidth={1.5} color="#b0b5c0" />
+        {/* ── RECOMMENDED SONGS SECTION (Shown when not searching or empty search results) ── */}
+        {!loading && (!hasSearched || results.length === 0) && (
+          <div className={styles.recommendSection}>
+            <div className={styles.recommendHeader}>
+              <div className={styles.recommendTitleGroup}>
+                <Sparkles className={styles.recommendIcon} size={20} />
+                <h2 className={styles.recommendTitle}>เพลงแนะนำ 5 เพลง</h2>
+              </div>
+              <button
+                type="button"
+                className={styles.shuffleBtn}
+                onClick={fetchRecommendations}
+                disabled={loadingRecommend}
+                aria-label="สุ่มเพลงใหม่"
+              >
+                <Shuffle size={15} className={loadingRecommend ? styles.spinner : ''} />
+                <span>{loadingRecommend ? 'กำลังสุ่ม...' : 'สุ่มใหม่'}</span>
+              </button>
             </div>
-            <p className={styles.emptyText}>
-              พิมพ์ค้นหา หรือแตะปุ่มไมค์ด้านล่าง<br />แล้วพูดชื่อเพลงได้เลยครับ
-            </p>
+
+            {/* Recommended Song Cards */}
+            <div className={styles.recommendList}>
+              {loadingRecommend
+                ? [0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className={styles.skeleton}>
+                      <div className={styles.skeletonIcon} />
+                      <div className={styles.skeletonLines}>
+                        <div className={styles.skeletonLine} />
+                        <div className={styles.skeletonLine} />
+                      </div>
+                    </div>
+                  ))
+                : recommendedSongs.map((song, idx) => {
+                    const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
+                    return (
+                      <div
+                        key={song.songId || idx}
+                        className={styles.card}
+                        onClick={() => setSelectedSong(song)}
+                        role="button"
+                        tabIndex={0}
+                      >
+                        <div className={`${styles.cardIcon} ${colorTheme.bg}`}>
+                          <Music size={22} color={colorTheme.text} strokeWidth={2.2} />
+                        </div>
+                        <div className={styles.cardBody}>
+                          <p className={styles.cardTitle}>{song.title}</p>
+                          <p className={styles.cardArtist}>
+                            {song.artist}{song.year ? ` · ${song.year}` : ''}
+                          </p>
+                          {song.lyricsSnippet && (
+                            <p className={styles.cardLyrics}>{song.lyricsSnippet}</p>
+                          )}
+                        </div>
+                        {song.genre && <span className={styles.cardTag}>{song.genre}</span>}
+                      </div>
+                    );
+                  })}
+            </div>
           </div>
         )}
       </div>

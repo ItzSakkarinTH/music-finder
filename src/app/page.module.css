@@ -394,8 +394,45 @@
   min-width: 0;
 }
 
+.searchInput::-webkit-search-cancel-button,
+.searchInput::-webkit-search-decoration,
+.searchInput::-webkit-search-results-button,
+.searchInput::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
+.searchInput::-ms-clear,
+.searchInput::-ms-reveal {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 .searchInput::placeholder {
   color: #b5b5b5;
+}
+
+.clearSearchBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: #f1f5f9;
+  color: #94a3b8;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.clearSearchBtn:hover {
+  background: #e2e8f0;
+  color: #475569;
 }
 
 .searchSubmit {
@@ -487,11 +524,96 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.resultsHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 10px;
+}
+
 .resultsCount {
   font-size: 0.82rem;
   color: #888888;
-  padding: 6px 0 10px;
   font-weight: 600;
+}
+
+.resetSearchBtn {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #5b6af5;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+
+.resetSearchBtn:hover {
+  background: #eef0ff;
+}
+
+/* ── Recommended Section ── */
+.recommendSection {
+  margin-top: 4px;
+  margin-bottom: 16px;
+}
+
+.recommendHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 12px;
+}
+
+.recommendTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recommendIcon {
+  color: #7c4dff;
+}
+
+.recommendTitle {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #1f2937;
+  letter-spacing: -0.2px;
+}
+
+.shuffleBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #7c4dff;
+  background: #ffffff;
+  color: #7c4dff;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 6px rgba(124, 77, 255, 0.12);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.shuffleBtn:active {
+  background: #f3ebfa;
+  transform: scale(0.95);
+}
+
+.shuffleBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.recommendList {
+  display: flex;
+  flex-direction: column;
 }
 
 /* ── Song Card ── */
