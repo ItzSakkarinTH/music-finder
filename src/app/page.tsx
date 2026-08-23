@@ -390,13 +390,6 @@ export default function Home() {
                 {copied ? <Check size={16} /> : <Copy size={16} />}
                 <span>{copied ? 'คัดลอกเรียบร้อย' : 'คัดลอกเนื้อเพลง'}</span>
               </button>
-              <button
-                type="button"
-                className={styles.closeBtn}
-                onClick={() => setSelectedSong(null)}
-              >
-                ปิด
-              </button>
             </div>
           </div>
         </div>
