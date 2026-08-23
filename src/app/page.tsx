@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Mic,
   Square,
@@ -17,18 +18,11 @@ import {
   Shuffle,
   ChevronLeft,
   ChevronRight,
+  Heart,
 } from 'lucide-react';
+import { useFavorites, SearchResult } from '@/hooks/useFavorites';
 import styles from './page.module.css';
 
-interface SearchResult {
-  songId: string;
-  title: string;
-  artist: string;
-  genre: string;
-  year: string;
-  lyrics: string;
-  lyricsSnippet: string;
-}
 
 declare global {
   interface Window {
@@ -64,6 +58,7 @@ const ICON_COLORS = [
 ];
 
 export default function Home() {
+  const { isFavorite, toggleFavorite, favoritesCount } = useFavorites();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -365,6 +360,22 @@ export default function Home() {
             <div className={styles.lyricsActions}>
               <button
                 type="button"
+                className={`${styles.favModalBtn} ${
+                  isFavorite(selectedSong.songId) ? styles.favModalBtnActive : ''
+                }`}
+                onClick={() => toggleFavorite(selectedSong)}
+              >
+                <Heart
+                  size={16}
+                  fill={isFavorite(selectedSong.songId) ? 'currentColor' : 'none'}
+                />
+                <span>
+                  {isFavorite(selectedSong.songId) ? 'อยู่ในรายการโปรด' : 'เพิ่มในรายการโปรด'}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 className={styles.copyBtn}
                 onClick={() => handleCopyLyrics(`${selectedSong.title} - ${selectedSong.artist}\n\n${selectedSong.lyrics}`)}
               >
@@ -383,11 +394,25 @@ export default function Home() {
         </div>
       )}
 
-      {/* ── Header ── */}
+      {/* ── Header with Navigation Tabs ── */}
       <div className={styles.header}>
-        <div className={styles.headerTitleRow}>
-          <Disc3 className={styles.headerIcon} size={26} strokeWidth={2.4} />
-          <h1 className={styles.appName}>Song Finder</h1>
+        <div className={styles.headerTop}>
+          <div className={styles.headerTitleRow}>
+            <Disc3 className={styles.headerIcon} size={26} strokeWidth={2.4} />
+            <h1 className={styles.appName}>Song Finder</h1>
+          </div>
+
+          <nav className={styles.navTabs}>
+            <Link href="/" className={`${styles.navTab} ${styles.navTabActive}`}>
+              <Music size={15} />
+              <span>หน้าหลัก</span>
+            </Link>
+            <Link href="/favorites" className={styles.navTab}>
+              <Heart size={15} fill="currentColor" color="#e63946" />
+              <span>รายการโปรด</span>
+              {favoritesCount > 0 && <span className={styles.favBadge}>{favoritesCount}</span>}
+            </Link>
+          </nav>
         </div>
         <p className={styles.appSub}>ค้นหาเพลงลูกทุ่ง 1,500 เพลง • สร้างโดย ทีมงาน GreenPoint</p>
       </div>
@@ -486,6 +511,7 @@ export default function Home() {
         {/* Search Results Song Cards */}
         {!loading && hasSearched && results.map((song, idx) => {
           const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
+          const favorited = isFavorite(song.songId);
           return (
             <div
               key={song.songId || idx}
@@ -507,6 +533,17 @@ export default function Home() {
                 )}
               </div>
               {song.genre && <span className={styles.cardTag}>{song.genre}</span>}
+              <button
+                type="button"
+                className={`${styles.favCardBtn} ${favorited ? styles.favCardBtnActive : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFavorite(song);
+                }}
+                aria-label={favorited ? 'เอาออกจากรายการโปรด' : 'เพิ่มในรายการโปรด'}
+              >
+                <Heart size={18} fill={favorited ? 'currentColor' : 'none'} />
+              </button>
             </div>
           );
         })}
@@ -574,6 +611,7 @@ export default function Home() {
                   ))
                 : recommendedSongs.map((song, idx) => {
                     const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
+                    const favorited = isFavorite(song.songId);
                     return (
                       <div
                         key={song.songId || idx}
@@ -595,6 +633,17 @@ export default function Home() {
                           )}
                         </div>
                         {song.genre && <span className={styles.cardTag}>{song.genre}</span>}
+                        <button
+                          type="button"
+                          className={`${styles.favCardBtn} ${favorited ? styles.favCardBtnActive : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(song);
+                          }}
+                          aria-label={favorited ? 'เอาออกจากรายการโปรด' : 'เพิ่มในรายการโปรด'}
+                        >
+                          <Heart size={18} fill={favorited ? 'currentColor' : 'none'} />
+                        </button>
                       </div>
                     );
                   })}

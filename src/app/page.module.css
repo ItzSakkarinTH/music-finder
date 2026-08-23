@@ -332,21 +332,33 @@
   background-color: #f6f5f1;
 }
 
+.headerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
 .headerTitleRow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .headerIcon {
   color: #5b6af5;
+  flex-shrink: 0;
 }
 
 .appName {
-  font-size: 1.55rem;
+  font-size: 1.35rem;
   font-weight: 800;
   color: #1a1a1a;
   letter-spacing: -0.3px;
+  white-space: nowrap;
 }
 
 .appSub {
@@ -354,6 +366,55 @@
   color: #8c8c8c;
   margin-top: 3px;
 }
+
+/* ── Navigation Tabs ── */
+.navTabs {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: #eae7df;
+  padding: 3px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.navTab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #64748b;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  flex-shrink: 0;
+}
+
+.navTabActive {
+  background: #ffffff;
+  color: #5b6af5;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.favBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e63946;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 1;
+}
+
 
 /* ── Sticky Top Search Bar ── */
 .searchArea {
@@ -697,6 +758,97 @@
   border-radius: 999px;
   white-space: nowrap;
 }
+
+/* ── Heart Button on Card ── */
+.favCardBtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: #f8fafc;
+  color: #94a3b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  margin-left: 4px;
+}
+
+.favCardBtn:hover {
+  background: #fee2e2;
+  color: #ef4444;
+}
+
+.favCardBtnActive {
+  background: #ffe4e6;
+  color: #e63946;
+}
+
+.favCardBtnActive:hover {
+  background: #fecdd3;
+}
+
+/* ── Heart Button in Modal Actions ── */
+.favModalBtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1.5px solid #e63946;
+  background: #ffffff;
+  color: #e63946;
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.favModalBtnActive {
+  background: #e63946;
+  color: #ffffff;
+}
+
+.favModalBtnActive:hover {
+  background: #d62839;
+}
+
+/* ── Favorites Page Specific ── */
+.favPageHeader {
+  padding: 16px 20px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.favPageTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.favPageIcon {
+  color: #e63946;
+}
+
+.favPageTitle {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.favPageCount {
+  font-size: 0.84rem;
+  color: #64748b;
+  font-weight: 600;
+}
+
 
 /* ── Empty State ── */
 .empty {
