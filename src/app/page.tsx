@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Mic,
   Square,
@@ -13,18 +14,15 @@ import {
   CheckCircle2,
   Copy,
   Check,
+  Sparkles,
+  Shuffle,
+  ChevronLeft,
+  ChevronRight,
+  Heart,
 } from 'lucide-react';
+import { useFavorites, SearchResult } from '@/hooks/useFavorites';
 import styles from './page.module.css';
 
-interface SearchResult {
-  songId: string;
-  title: string;
-  artist: string;
-  genre: string;
-  year: string;
-  lyrics: string;
-  lyricsSnippet: string;
-}
 
 declare global {
   interface Window {
@@ -59,18 +57,57 @@ const ICON_COLORS = [
   { bg: styles.iconPurple, text: '#7209b7' },
 ];
 
+// Track whether user closed poster during SPA navigation session (resets on F5 refresh)
+let hasClosedPosterInSession = false;
+
 export default function Home() {
+  const { isFavorite, toggleFavorite, favoritesCount } = useFavorites();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ msg: string; type: 'info' | 'error' } | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const [showPoster, setShowPoster] = useState(true);
+  const [showPoster, setShowPoster] = useState(!hasClosedPosterInSession);
   const [selectedSong, setSelectedSong] = useState<SearchResult | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const handleClosePoster = () => {
+    hasClosedPosterInSession = true;
+    setShowPoster(false);
+  };
+
+  // Recommended Songs State
+  const [recommendedSongs, setRecommendedSongs] = useState<SearchResult[]>([]);
+  const [loadingRecommend, setLoadingRecommend] = useState(false);
+
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalResults, setTotalResults] = useState(0);
+
+  const resultsRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<ISpeechRecognition | null>(null);
+
+  // ── Fetch Recommended Songs ──
+  const fetchRecommendations = useCallback(async () => {
+    setLoadingRecommend(true);
+    try {
+      const res = await fetch('/api/recommend');
+      const data = await res.json();
+      if (res.ok && data.results) {
+        setRecommendedSongs(data.results);
+      }
+    } catch (err: unknown) {
+      console.error('Failed to fetch recommendations:', err);
+    } finally {
+      setLoadingRecommend(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchRecommendations();
+  }, [fetchRecommendations]);
 
   // ── Copy Lyrics Helper ──
   const handleCopyLyrics = (text: string) => {
@@ -80,24 +117,39 @@ export default function Home() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  // ── Clear Search ──
+  const handleClearSearch = () => {
+    setQuery('');
+    setHasSearched(false);
+    setResults([]);
+    setStatus(null);
+    setCurrentPage(1);
+    setTotalPages(1);
+    setTotalResults(0);
+  };
+
   // ── Search ─────────────────────────────────────────────
-  const doSearch = useCallback(async (q: string) => {
+  const doSearch = useCallback(async (q: string, targetPage = 1) => {
     if (!q.trim()) return;
     setLoading(true);
     setStatus(null);
     setResults([]);
     setHasSearched(true);
+    setCurrentPage(targetPage);
 
     try {
       const res = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q }),
+        body: JSON.stringify({ query: q, page: targetPage, limit: 10 }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Search failed');
       const list: SearchResult[] = data.results ?? [];
       setResults(list);
+      setTotalResults(data.totalResults ?? 0);
+      setTotalPages(data.totalPages ?? 1);
+
       if (list.length === 0) {
         setStatus({ msg: `ไม่พบเพลงที่ตรงกับ "${q}" ลองค้นหาด้วยคำอื่นดูนะครับ`, type: 'info' });
       }
@@ -113,7 +165,15 @@ export default function Home() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    doSearch(query);
+    doSearch(query, 1);
+  };
+
+  const handlePageChange = (newPage: number) => {
+    if (newPage < 1 || newPage > totalPages) return;
+    doSearch(query, newPage);
+    if (resultsRef.current) {
+      resultsRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   // ── 🎤 Voice Search ────────────────────────────────────
@@ -206,12 +266,12 @@ export default function Home() {
 
       {/* ── WELCOME POSTER / NOTICE MODAL ── */}
       {showPoster && (
-        <div className={styles.modalOverlay} onClick={() => setShowPoster(false)}>
+        <div className={styles.modalOverlay} onClick={handleClosePoster}>
           <div className={styles.posterCard} onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               className={styles.closePosterBtn}
-              onClick={() => setShowPoster(false)}
+              onClick={handleClosePoster}
               aria-label="ปิดหน้าต่าง"
             >
               <X size={18} />
@@ -258,7 +318,7 @@ export default function Home() {
             <button
               type="button"
               className={styles.startAppBtn}
-              onClick={() => setShowPoster(false)}
+              onClick={handleClosePoster}
             >
               รับทราบและเริ่มใช้งาน
             </button>
@@ -308,29 +368,52 @@ export default function Home() {
             <div className={styles.lyricsActions}>
               <button
                 type="button"
+                className={`${styles.favModalBtn} ${
+                  isFavorite(selectedSong.songId) ? styles.favModalBtnActive : ''
+                }`}
+                onClick={() => toggleFavorite(selectedSong)}
+              >
+                <Heart
+                  size={16}
+                  fill={isFavorite(selectedSong.songId) ? 'currentColor' : 'none'}
+                />
+                <span>
+                  {isFavorite(selectedSong.songId) ? 'อยู่ในรายการโปรด' : 'เพิ่มในรายการโปรด'}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 className={styles.copyBtn}
                 onClick={() => handleCopyLyrics(`${selectedSong.title} - ${selectedSong.artist}\n\n${selectedSong.lyrics}`)}
               >
                 {copied ? <Check size={16} /> : <Copy size={16} />}
                 <span>{copied ? 'คัดลอกเรียบร้อย' : 'คัดลอกเนื้อเพลง'}</span>
               </button>
-              <button
-                type="button"
-                className={styles.closeBtn}
-                onClick={() => setSelectedSong(null)}
-              >
-                ปิด
-              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ── Header ── */}
+      {/* ── Header with Navigation Tabs ── */}
       <div className={styles.header}>
-        <div className={styles.headerTitleRow}>
-          <Disc3 className={styles.headerIcon} size={26} strokeWidth={2.4} />
-          <h1 className={styles.appName}>Song Finder</h1>
+        <div className={styles.headerTop}>
+          <div className={styles.headerTitleRow}>
+            <Disc3 className={styles.headerIcon} size={26} strokeWidth={2.4} />
+            <h1 className={styles.appName}>Song Finder</h1>
+          </div>
+
+          <nav className={styles.navTabs}>
+            <Link href="/" className={`${styles.navTab} ${styles.navTabActive}`}>
+              <Music size={15} />
+              <span>หน้าหลัก</span>
+            </Link>
+            <Link href="/favorites" className={styles.navTab}>
+              <Heart size={15} fill="currentColor" color="#e63946" />
+              <span>รายการโปรด</span>
+              {favoritesCount > 0 && <span className={styles.favBadge}>{favoritesCount}</span>}
+            </Link>
+          </nav>
         </div>
         <p className={styles.appSub}>ค้นหาเพลงลูกทุ่ง 1,500 เพลง • สร้างโดย ทีมงาน GreenPoint</p>
       </div>
@@ -345,12 +428,28 @@ export default function Home() {
             enterKeyHint="search"
             placeholder="ชื่อเพลง ศิลปิน หรือเนื้อเพลง…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!e.target.value.trim()) {
+                setHasSearched(false);
+                setResults([]);
+              }
+            }}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
           />
+          {query && (
+            <button
+              type="button"
+              className={styles.clearSearchBtn}
+              onClick={handleClearSearch}
+              aria-label="ล้างข้อความค้นหา"
+            >
+              <X size={16} />
+            </button>
+          )}
           <button
             type="submit"
             className={styles.searchSubmit}
@@ -381,16 +480,25 @@ export default function Home() {
         </div>
       )}
 
-      {/* ── Results ── */}
-      <div className={styles.results}>
-        {/* Results count */}
-        {!loading && results.length > 0 && (
-          <p className={styles.resultsCount}>
-            พบ {results.length} เพลง (แตะที่เพลงเพื่อดูเนื้อเพลงฉบับเต็ม)
-          </p>
+      {/* ── Results & Recommended Songs ── */}
+      <div className={styles.results} ref={resultsRef}>
+        {/* Results count when user searched */}
+        {!loading && hasSearched && results.length > 0 && (
+          <div className={styles.resultsHeaderRow}>
+            <p className={styles.resultsCount}>
+              พบ {totalResults} เพลง (แสดงหน้า {currentPage} / {totalPages})
+            </p>
+            <button
+              type="button"
+              className={styles.resetSearchBtn}
+              onClick={handleClearSearch}
+            >
+              ดูเพลงแนะนำ
+            </button>
+          </div>
         )}
 
-        {/* Skeleton */}
+        {/* Search Skeleton */}
         {loading && [0, 1, 2, 3, 4].map((i) => (
           <div key={i} className={styles.skeleton}>
             <div className={styles.skeletonIcon} />
@@ -401,9 +509,10 @@ export default function Home() {
           </div>
         ))}
 
-        {/* Song cards */}
-        {!loading && results.map((song, idx) => {
+        {/* Search Results Song Cards */}
+        {!loading && hasSearched && results.map((song, idx) => {
           const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
+          const favorited = isFavorite(song.songId);
           return (
             <div
               key={song.songId || idx}
@@ -425,19 +534,121 @@ export default function Home() {
                 )}
               </div>
               {song.genre && <span className={styles.cardTag}>{song.genre}</span>}
+              <button
+                type="button"
+                className={`${styles.favCardBtn} ${favorited ? styles.favCardBtnActive : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFavorite(song);
+                }}
+                aria-label={favorited ? 'เอาออกจากรายการโปรด' : 'เพิ่มในรายการโปรด'}
+              >
+                <Heart size={18} fill={favorited ? 'currentColor' : 'none'} />
+              </button>
             </div>
           );
         })}
 
-        {/* Empty state */}
-        {!loading && !hasSearched && (
-          <div className={styles.empty}>
-            <div className={styles.emptyIconWrap}>
-              <Music size={44} strokeWidth={1.5} color="#b0b5c0" />
+        {/* Pagination Controls */}
+        {!loading && hasSearched && totalPages > 1 && (
+          <div className={styles.pagination}>
+            <button
+              type="button"
+              className={styles.pageBtn}
+              onClick={() => handlePageChange(currentPage - 1)}
+              disabled={currentPage <= 1}
+              aria-label="หน้าก่อนหน้า"
+            >
+              <ChevronLeft size={16} />
+              <span>ก่อนหน้า</span>
+            </button>
+            <span className={styles.pageInfo}>
+              หน้า {currentPage} / {totalPages}
+            </span>
+            <button
+              type="button"
+              className={styles.pageBtn}
+              onClick={() => handlePageChange(currentPage + 1)}
+              disabled={currentPage >= totalPages}
+              aria-label="หน้าถัดไป"
+            >
+              <span>ถัดไป</span>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+
+        {/* ── RECOMMENDED SONGS SECTION (Shown when not searching or empty search results) ── */}
+        {!loading && (!hasSearched || results.length === 0) && (
+          <div className={styles.recommendSection}>
+            <div className={styles.recommendHeader}>
+              <div className={styles.recommendTitleGroup}>
+                <Sparkles className={styles.recommendIcon} size={20} />
+                <h2 className={styles.recommendTitle}>เพลงแนะนำ 5 เพลง</h2>
+              </div>
+              <button
+                type="button"
+                className={styles.shuffleBtn}
+                onClick={fetchRecommendations}
+                disabled={loadingRecommend}
+                aria-label="สุ่มเพลงใหม่"
+              >
+                <Shuffle size={15} className={loadingRecommend ? styles.spinner : ''} />
+                <span>{loadingRecommend ? 'กำลังสุ่ม...' : 'สุ่มใหม่'}</span>
+              </button>
             </div>
-            <p className={styles.emptyText}>
-              พิมพ์ค้นหา หรือแตะปุ่มไมค์ด้านล่าง<br />แล้วพูดชื่อเพลงได้เลยครับ
-            </p>
+
+            {/* Recommended Song Cards */}
+            <div className={styles.recommendList}>
+              {loadingRecommend
+                ? [0, 1, 2, 3, 4].map((i) => (
+                    <div key={i} className={styles.skeleton}>
+                      <div className={styles.skeletonIcon} />
+                      <div className={styles.skeletonLines}>
+                        <div className={styles.skeletonLine} />
+                        <div className={styles.skeletonLine} />
+                      </div>
+                    </div>
+                  ))
+                : recommendedSongs.map((song, idx) => {
+                    const colorTheme = ICON_COLORS[idx % ICON_COLORS.length];
+                    const favorited = isFavorite(song.songId);
+                    return (
+                      <div
+                        key={song.songId || idx}
+                        className={styles.card}
+                        onClick={() => setSelectedSong(song)}
+                        role="button"
+                        tabIndex={0}
+                      >
+                        <div className={`${styles.cardIcon} ${colorTheme.bg}`}>
+                          <Music size={22} color={colorTheme.text} strokeWidth={2.2} />
+                        </div>
+                        <div className={styles.cardBody}>
+                          <p className={styles.cardTitle}>{song.title}</p>
+                          <p className={styles.cardArtist}>
+                            {song.artist}{song.year ? ` · ${song.year}` : ''}
+                          </p>
+                          {song.lyricsSnippet && (
+                            <p className={styles.cardLyrics}>{song.lyricsSnippet}</p>
+                          )}
+                        </div>
+                        {song.genre && <span className={styles.cardTag}>{song.genre}</span>}
+                        <button
+                          type="button"
+                          className={`${styles.favCardBtn} ${favorited ? styles.favCardBtnActive : ''}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(song);
+                          }}
+                          aria-label={favorited ? 'เอาออกจากรายการโปรด' : 'เพิ่มในรายการโปรด'}
+                        >
+                          <Heart size={18} fill={favorited ? 'currentColor' : 'none'} />
+                        </button>
+                      </div>
+                    );
+                  })}
+            </div>
           </div>
         )}
       </div>
